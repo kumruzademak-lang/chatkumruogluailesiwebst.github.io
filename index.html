@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kumruoğlu Ailesi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .hidden { display: none; }
+        .section { display: none; }
+        .active { display: block; }
+        .tab-active { border-bottom: 3px solid #2563eb; color: #2563eb; font-weight: bold; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <div id="status-bar" class="fixed top-0 left-0 right-0 z-[100] p-3 text-center text-sm font-bold hidden"></div>
+
+    <div id="auth-page" class="flex items-center justify-center min-h-screen p-4">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-md border">
+            <h1 class="text-3xl font-black text-center text-blue-900 mb-8">Kumruoğlu Ailesi</h1>
+            
+            <div class="space-y-4">
+                <input type="text" id="login-name" placeholder="Ad Soyad" class="w-full p-4 bg-slate-50 border rounded-2xl outline-none focus:ring-2 focus:ring-blue-500">
+                <input type="password" id="login-pass" placeholder="Şifre" class="w-full p-4 bg-slate-50 border rounded-2xl outline-none focus:ring-2 focus:ring-blue-500">
+                <button onclick="handleLogin()" class="w-full bg-blue-600 text-white p-4 rounded-2xl font-bold hover:bg-blue-700 shadow-lg">Giriş Yap</button>
+                
+                <div id="admin-setup-area">
+                    <p class="text-[10px] text-gray-400 text-center mt-4">Sistem kurulu değilse:</p>
+                    <button onclick="initAdmin()" class="w-full bg-slate-800 text-white p-3 rounded-2xl text-xs mt-2">MUSTAFA ALİ HESABINI OLUŞTUR</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="main-page" class="hidden flex flex-col min-h-screen">
+        <nav class="bg-white border-b p-4 sticky top-0 z-50 flex justify-between items-center">
+            <b class="text-blue-900 text-xl">KUMRUOĞLU</b>
+            <div class="flex gap-4">
+                <button onclick="showSection('tree')" id="btn-tree" class="tab-active">Ağaç</button>
+                <button onclick="showSection('chat')" id="btn-chat">Mesajlar</button>
+                <button onclick="showSection('feed')" id="btn-feed">Durum</button>
+                <button onclick="logout()" class="text-red-500 ml-4 font-bold">Çıkış</button>
+            </div>
+        </nav>
+
+        <main class="p-4 max-w-4xl mx-auto w-full flex-1">
+            <section id="sec-tree" class="section active">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold">Aile Ağacımız</h2>
+                    <button id="admin-add-btn" onclick="document.getElementById('modal').classList.remove('hidden')" class="hidden bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-md">+ Üye Ekle</button>
+                </div>
+                <div id="tree-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-4"></div>
+            </section>
+
+            <section id="sec-chat" class="section">
+                <div id="chat-box" class="bg-white rounded-2xl shadow-lg h-[60vh] overflow-y-auto p-4 mb-4 border space-y-3"></div>
+                <div class="flex gap-2">
+                    <input type="text" id="chat-msg" placeholder="Mesaj..." class="flex-1 p-3 border rounded-xl outline-none">
+                    <button onclick="sendMsg()" class="bg-blue-600 text-white px-6 rounded-xl font-bold">Gönder</button>
+                </div>
+            </section>
+
+            <section id="sec-feed" class="section">
+                <div class="bg-white p-4 rounded-2xl shadow mb-6 border">
+                    <textarea id="feed-text" class="w-full p-3 bg-slate-50 rounded-xl h-20 outline-none" placeholder="Ne düşünüyorsun?"></textarea>
+                    <button onclick="postStatus()" class="mt-2 w-full bg-blue-600 text-white py-2 rounded-xl font-bold">Paylaş</button>
+                </div>
+                <div id="feed-list" class="space-y-4"></div>
+            </section>
+        </main>
+    </div>
+
+    <div id="modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center p-4 z-[100]">
+        <div class="bg-white p-6 rounded-3xl w-full max-w-xs">
+            <h3 class="font-bold text-lg mb-4">Yeni Üye Ekle</h3>
+            <input type="text" id="new-name" placeholder="Ad Soyad" class="w-full p-3 border rounded-xl mb-2 outline-none">
+            <input type="text" id="new-pass" placeholder="Giriş Şifresi" class="w-full p-3 border rounded-xl mb-4 outline-none">
+            <div class="flex gap-2">
+                <button onclick="document.getElementById('modal').classList.add('hidden')" class="flex-1 py-2 border rounded-xl">İptal</button>
+                <button onclick="saveMember()" class="flex-1 py-2 bg-blue-600 text-white rounded-xl font-bold">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCOuIZr0osuc_Pd49DxzE1v-si3nPs_qnc",
+            authDomain: "kumru-47682.firebaseapp.com",
+            projectId: "kumru-47682",
+            storageBucket: "kumru-47682.firebasestorage.app",
+            messagingSenderId: "234173086069",
+            appId: "1:234173086069:web:caca7cb3a57df11edd3b3c"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const genMail = (name) => name.toLowerCase().replace(/\s+/g, '') + "@kumruoglu.com";
+        const msg = (t, err=true) => {
+            const s = document.getElementById('status-bar');
+            s.innerText = t; s.className = `fixed top-0 left-0 right-0 z-[100] p-3 text-center text-white font-bold ${err?'bg-red-500':'bg-green-500'}`;
+            s.classList.remove('hidden'); setTimeout(() => s.classList.add('hidden'), 4000);
+        };
+
+        // --- ADMİN KURULUM ---
+        window.initAdmin = async () => {
+            try {
+                const res = await createUserWithEmailAndPassword(auth, genMail("Mustafa Ali"), "07musta07!!");
+                await setDoc(doc(db, "users", res.user.uid), { fullName: "Mustafa Ali", role: "admin" });
+                msg("Mustafa Ali Hesabı Oluşturuldu! Şimdi giriş yapın.", false);
+            } catch (e) { msg("Hata: Firebase Authentication ayarını yapmamış olabilirsiniz."); }
+        };
+
+        // --- GİRİŞ VE OTOMATİK KAYIT SİSTEMİ ---
+        window.handleLogin = async () => {
+            const name = document.getElementById('login-name').value.trim();
+            const pass = document.getElementById('login-pass').value.trim();
+            if(!name || !pass) return msg("Alanları doldurun!");
+
+            const email = genMail(name);
+            try {
+                // Giriş yapmayı dene
+                await signInWithEmailAndPassword(auth, email, pass);
+            } catch (e) {
+                // Giriş başarısızsa, admin bu üyeyi eklemiş mi kontrol et
+                const snap = await getDoc(doc(db, "pre_users", name));
+                if (snap.exists() && snap.data().pass === pass) {
+                    msg("İlk girişiniz algılandı, hesabınız kuruluyor...", false);
+                    const res = await createUserWithEmailAndPassword(auth, email, pass);
+                    await setDoc(doc(db, "users", res.user.uid), { fullName: name, role: "member" });
+                    location.reload();
+                } else {
+                    msg("Hatalı isim veya şifre!");
+                }
+            }
+        };
+
+        window.logout = () => signOut(auth);
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                const snap = await getDoc(doc(db, "users", user.uid));
+                if(!snap.exists()) return;
+                const data = snap.data();
+                document.getElementById('auth-page').classList.add('hidden');
+                document.getElementById('main-page').classList.remove('hidden');
+                if(data.role === 'admin') {
+                    document.getElementById('admin-add-btn').classList.remove('hidden');
+                    document.getElementById('admin-setup-area').classList.add('hidden');
+                }
+                loadApp(data);
+            } else {
+                document.getElementById('auth-page').classList.remove('hidden');
+                document.getElementById('main-page').classList.add('hidden');
+            }
+        });
+
+        // --- ÜYE EKLEME (ADMİN) ---
+        window.saveMember = async () => {
+            const name = document.getElementById('new-name').value.trim();
+            const pass = document.getElementById('new-pass').value.trim();
+            if(!name || !pass) return msg("İsim ve Şifre şart!");
+
+            // 1. Bekleyen kullanıcı listesine ekle
+            await setDoc(doc(db, "pre_users", name), { pass: pass });
+            // 2. Aile ağacına ekle
+            await addDoc(collection(db, "familyTree"), { name: name, order: Date.now() });
+            
+            document.getElementById('modal').classList.add('hidden');
+            msg(name + " eklendi. Şifresi: " + pass, false);
+        };
+
+        function loadApp(user) {
+            // Ağaç
+            onSnapshot(query(collection(db, "familyTree"), orderBy("order", "asc")), (s) => {
+                const g = document.getElementById('tree-grid'); g.innerHTML = '';
+                s.forEach(d => {
+                    g.innerHTML += `<div class="bg-white p-4 rounded-2xl shadow-sm border text-center font-bold text-sm">${d.data().name}</div>`;
+                });
+            });
+            // Mesajlar
+            onSnapshot(query(collection(db, "messages"), orderBy("time", "asc")), (s) => {
+                const b = document.getElementById('chat-box'); b.innerHTML = '';
+                s.forEach(d => {
+                    const m = d.data(); const isMe = m.sender === user.fullName;
+                    b.innerHTML += `<div class="flex ${isMe?'justify-end':'justify-start'}"><div class="${isMe?'bg-blue-600 text-white':'bg-slate-100'} p-3 rounded-2xl max-w-[80%] text-sm"><b class="block text-[10px] opacity-70">${m.sender}</b>${m.text}</div></div>`;
+                });
+                b.scrollTop = b.scrollHeight;
+            });
+            // Durum
+            onSnapshot(query(collection(db, "feed"), orderBy("time", "desc")), (s) => {
+                const l = document.getElementById('feed-list'); l.innerHTML = '';
+                s.forEach(d => {
+                    l.innerHTML += `<div class="bg-white p-4 rounded-2xl border"><b>${d.data().sender}</b><p class="text-slate-600 mt-2">${d.data().text}</p></div>`;
+                });
+            });
+        }
+
+        window.sendMsg = async () => {
+            const i = document.getElementById('chat-msg'); if(!i.value) return;
+            const u = await getDoc(doc(db, "users", auth.currentUser.uid));
+            await addDoc(collection(db, "messages"), { sender: u.data().fullName, text: i.value, time: Date.now() });
+            i.value = '';
+        };
+
+        window.postStatus = async () => {
+            const t = document.getElementById('feed-text'); if(!t.value) return;
+            const u = await getDoc(doc(db, "users", auth.currentUser.uid));
+            await addDoc(collection(db, "feed"), { sender: u.data().fullName, text: t.value, time: Date.now() });
+            t.value = '';
+        };
+
+        window.showSection = (id) => {
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('tab-active'));
+            document.getElementById('sec-'+id).classList.add('active');
+            document.getElementById('btn-'+id).classList.add('tab-active');
+        };
+    </script>
+</body>
+</html>
